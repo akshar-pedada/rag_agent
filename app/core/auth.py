@@ -1,6 +1,7 @@
 # app/core/auth.py
 
 import os
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
@@ -36,28 +37,8 @@ supabase_public: Client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
 # Admin client for verifying JWTs
 supabase_admin: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE)
 
-# ---------------------------
-# Pydantic Models
-# ---------------------------
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user_id: str
-    email: str
-
-class SignupRequest(BaseModel):
-    email: str
-    password: str
-
-class SignupResponse(BaseModel):
-    user_id: str
-    email: str
-    message: str
+# Import schemas from centralized location
+from ..schemas import LoginRequest, LoginResponse, SignupRequest, SignupResponse
 
 # ---------------------------
 # Signup
@@ -109,7 +90,6 @@ def verify_supabase_token(credentials: HTTPAuthorizationCredentials = Depends(au
     print(token)
 
     # Decode header only (no verify)
-    import jwt
     try:
         header = jwt.get_unverified_header(token)
         print("🔹 JWT Header:", header)
