@@ -1,21 +1,22 @@
-from fastapi import APIRouter, UploadFile, File, Depends
+from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
 from app.core.docling_parser import parse_pdf
 from app.core.chunker import chunk_markdown
 from app.core.vectorstore import get_vectorstore
 from app.core.auth import verify_supabase_token
+from app.schemas import IngestResponse
 import shutil
 import os
 
 router = APIRouter()
 
-@router.post("/ingest")
+@router.post("/ingest", response_model=IngestResponse)
 async def ingest_pdf(
     file: UploadFile = File(...),
     user_id: str = Depends(verify_supabase_token)
 ):
     
     if not file.filename:
-        return {"error": "No file name provided"}
+        raise HTTPException(status_code=400, detail="No file name provided")
 
     # Create a temporary directory if it doesn't exist
     temp_dir = "temp"
@@ -38,5 +39,8 @@ async def ingest_pdf(
     
     # Clean up the temporary file
     os.remove(file_path)
+    #try and check whether temp is deleted
+    if not os.listdir(temp_dir):
+        os.rmdir(temp_dir)
     
-    return {"status": "Ingested successfully"}
+    return IngestResponse(status="Ingested successfully")

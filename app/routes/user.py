@@ -1,23 +1,12 @@
 # app/routes/user.py
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
-from pydantic import BaseModel
 
 from ..core.memory import get_user, get_chat_history
 from ..core.auth import verify_supabase_token
+from ..schemas import ChatItem, HistoryResponse
 
 router = APIRouter(prefix="/user", tags=["user"])
-
-# ---------- Schemas ----------
-
-class ChatItem(BaseModel):
-    message: Optional[str] = None
-    response: Optional[str] = None
-    created_at: Optional[str] = None  # or datetime if you prefer
-
-class HistoryResponse(BaseModel):
-    user_id: str
-    history: List[ChatItem]
 
 # ---------- Routes ----------
 
@@ -35,19 +24,12 @@ async def get_user_details(user_id: str):
     summary="Get my chat history",
 )
 async def get_my_history(
-    decoded_token: dict = Depends(verify_supabase_token),
+    user_id: str = Depends(verify_supabase_token),
 ):
     """
     Return chat history for the logged-in Supabase user.
-    user_id is taken from JWT `sub` claim.
+    user_id is extracted from JWT token.
     """
-    user_id = decoded_token.get("sub")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token: no sub",
-        )
-
     history_rows = get_chat_history(user_id)
 
     items = [

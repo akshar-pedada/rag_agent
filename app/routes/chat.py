@@ -1,64 +1,66 @@
 # app/routes/chat.py
 
-from fastapi import APIRouter, HTTPException, Depends , Security
-from pydantic import BaseModel
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import APIRouter, HTTPException, Depends, Security, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-
-from ..core.vectorstore import get_vectorstore
-from ..core.prompt_builder import build_prompt
-from ..core.memory import get_chat_history, log_chat
+from app.core.rag_graph import create_rag_graph
+from app.core.memory import log_chat
 from app.core.auth import verify_supabase_token
-import google.generativeai as genai
-
+from app.schemas import ChatRequest, ChatResponse
+import os
 router = APIRouter(
     prefix="/chat",
     tags=["chat"],
 )
 
-class ChatBody(BaseModel):
-    message: str
-
-class ChatResponse(BaseModel):
-    response: str
-    log: dict
+# Initialize the RAG graph 
+rag_graph = create_rag_graph()
 
 @router.post(
     "",
     response_model=ChatResponse,
-    summary="Chat with the RAG agent",
-       
+    summary="Chat with the RAG agent using LangGraph workflow",
 )
 async def chat(
-    body: ChatBody,
-    user_id: str = Depends(verify_supabase_token),   # still needed
+    body: ChatRequest,
+    user_id: str = Depends(verify_supabase_token),
 ):
     message = body.message
-
-    # 1. Vector search
-    vectordb = get_vectorstore()
-    docs = vectordb.similarity_search(message, k=5 , filter={"user_id": user_id})
-
-    # 2. Chat history
-    history_rows = get_chat_history(user_id, limit=5)
-    chat_lines = [row["message"] for row in history_rows[::-1]]
-
-    # 3. Prompt
-    prompt = build_prompt(message, docs, chat_lines)
-
-    # 4. OpenAI LLM call
-    # llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.2)
-    model = genai.GenerativeModel("gemini-2.5-flash")
-    # resp = llm.invoke(prompt)
-    resp = model.generate_content(prompt)
-    text = resp.text
-
-    # 5. Log both to Supabase + Mongo
-    metadata = {"retrieved_docs": len(docs)}
-    log_results = log_chat(user_id, message, text, metadata=metadata)
-
-    return ChatResponse(response=text, log=log_results)
+    
+    # Prepare initial state for LangGraph
+    initial_state = {
+        "question": message,
+        "user_id": user_id,
+        "documents": [],
+        "chat_history": [],
+        "generation": "",
+        "metadata": {},
+        "retrieved_docs_count": 0
+    }
+    
+    try:
+        # LangGraph workflow
+        result = rag_graph.invoke(initial_state)
+        
+        # Log using existing memory module
+        log_results = log_chat(
+            user_id, 
+            message, 
+            result["generation"], 
+            metadata=result["metadata"]
+        )
+        
+        return ChatResponse(
+            response=result["generation"], 
+            log=log_results
+        )
+    
+    except Exception as e:
+        # Error handling with fallback
+        raise HTTPException(
+            status_code=500, 
+            detail=f"RAG workflow error: {str(e)}"
+        )
 
 
 @router.get("/health")

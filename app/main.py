@@ -20,11 +20,10 @@ app.add_middleware(
 # -------------------------------
 # Routers
 # -------------------------------
-app.include_router(auth.router)     # /auth/signup, /auth/login
-app.include_router(chat.router)     # /chat (protected)
-app.include_router(ingest.router)   # /ingest
-app.include_router(user.router)     # /user/history (protected)
-
+app.include_router(auth.router)     
+app.include_router(chat.router)     
+app.include_router(ingest.router)   
+app.include_router(user.router)     
 
 # -------------------------------
 # Basic endpoints
@@ -42,7 +41,7 @@ def custom_openapi():
         return app.openapi_schema
 
     openapi_schema = get_openapi(
-        title="LangGraph RAG Agent",
+        title="RAG Agent",
         version="1.0.0",
         description="RAG backend with Supabase Auth, Ingestion, and Hybrid Retrieval",
         routes=app.routes,
